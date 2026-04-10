@@ -1,0 +1,53 @@
+#!/bin/sh
+set -e
+
+SPEECHD_CONF=/etc/speech-dispatcher/speechd.conf
+MODULE_LINE='AddModule "kokoro-sd" "sd_generic" "kokoro-sd.conf"'
+
+case "$1" in
+    configure)
+        # Register the module with speech-dispatcher if the main conf
+        # exists and doesn't already contain the line. We append rather
+        # than edit commented-out AddModule blocks, and we back up the
+        # original once so removal can restore it.
+        if [ -f "$SPEECHD_CONF" ]; then
+            if ! grep -q -F 'AddModule "kokoro-sd"' "$SPEECHD_CONF"; then
+                if [ ! -f "${SPEECHD_CONF}.kokoro-sd.bak" ]; then
+                    cp -a "$SPEECHD_CONF" "${SPEECHD_CONF}.kokoro-sd.bak"
+                fi
+                printf '\n# Added by kokoro-sd postinst\n%s\n' \
+                    "$MODULE_LINE" >> "$SPEECHD_CONF"
+                echo "kokoro-sd: registered output module in $SPEECHD_CONF" >&2
+            fi
+        else
+            cat >&2 <<EOF
+kokoro-sd: $SPEECHD_CONF not found. Install speech-dispatcher and then add:
+
+  $MODULE_LINE
+
+to its main config file to enable the Kokoro output module.
+EOF
+        fi
+
+        cat >&2 <<'EOF'
+kokoro-sd installed. Quick test:
+
+  spd-say -o kokoro-sd "Hello from Kokoro."
+
+The first invocation downloads the Kokoro-82M model (~330 MB) from
+HuggingFace into the invoking user's ~/.cache/huggingface/ directory.
+EOF
+        ;;
+
+    abort-upgrade|abort-remove|abort-deconfigure)
+        ;;
+
+    *)
+        echo "postinst called with unknown argument \`$1'" >&2
+        exit 1
+        ;;
+esac
+
+#DEBHELPER#
+
+exit 0

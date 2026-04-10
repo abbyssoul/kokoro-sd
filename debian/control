@@ -1,0 +1,42 @@
+Source: kokoro-sd
+Section: sound
+Priority: optional
+Maintainer: Ivan Ryabov <abbyssoul@gmail.com>
+Build-Depends:
+ debhelper-compat (= 13),
+ python3.13,
+ python3.13-venv,
+ uv,
+ ca-certificates,
+Standards-Version: 4.7.0
+Homepage: https://github.com/abbyssoul/kokoro-sd
+Vcs-Browser: https://github.com/abbyssoul/kokoro-sd
+Vcs-Git: https://github.com/abbyssoul/kokoro-sd.git
+Rules-Requires-Root: no
+
+Package: kokoro-sd
+Architecture: amd64 arm64
+Depends:
+ ${misc:Depends},
+ python3.13,
+ speech-dispatcher,
+ espeak-ng,
+ libportaudio2,
+Recommends:
+ speech-dispatcher-audio-plugins,
+Description: Kokoro neural TTS CLI and speech-dispatcher output module
+ kokoro-sd wraps the Kokoro-82M open-weight neural text-to-speech model
+ as a local, offline Linux TTS tool. It provides two things:
+ .
+  * A command-line interface (kokoro-sd) that speaks text passed via
+    -t/--text, from a file with -i, or piped on stdin. Supports nine
+    languages and the full Kokoro voice set, on CPU or CUDA.
+  * A speech-dispatcher sd_generic output module configuration that
+    exposes kokoro-sd to Orca, spd-say, and any SSIP client as a
+    drop-in neural voice.
+ .
+ The package bundles a self-contained Python virtualenv under
+ /opt/kokoro-sd/ including PyTorch, so installation is large (~1 GB)
+ but fully offline after install. Model weights (~330 MB) are
+ downloaded from HuggingFace on first use and cached per-user under
+ ~/.cache/huggingface.

@@ -1,0 +1,90 @@
+#!/usr/bin/make -f
+# kokoro-sd Debian build rules.
+#
+# Strategy: build a self-contained uv-managed venv under
+# debian/kokoro-sd/opt/kokoro-sd/, pointing at the system python3.13,
+# then expose it via a /usr/bin/kokoro-sd symlink. Rewrites build-time
+# absolute paths in the venv to the final install path before packaging.
+
+#export DH_VERBOSE=1
+export LC_ALL=C.UTF-8
+
+# Where the venv lives at *runtime* on the target system.
+RUNTIME_PREFIX := /opt/kokoro-sd
+
+# Where we stage it during the build.
+STAGE_ROOT    := debian/kokoro-sd
+STAGE_PREFIX  := $(STAGE_ROOT)$(RUNTIME_PREFIX)
+
+# Pinned interpreter. Must match requires-python in pyproject.toml and
+# the python3.13 Depends: in debian/control.
+PY := python3.13
+
+# uv needs a writable cache; keep it inside the build tree so repeated
+# builds don't scribble on $HOME.
+export UV_CACHE_DIR := $(CURDIR)/debian/.uv-cache
+export UV_PYTHON_PREFERENCE := only-system
+export UV_NO_PROGRESS := 1
+
+%:
+	dh $@
+
+# We do not use distutils/setuptools, so disable dh_auto_* steps that
+# would try to run them.
+override_dh_auto_configure:
+override_dh_auto_build:
+override_dh_auto_test:
+
+override_dh_auto_install:
+	# 1. Create an empty venv at the *staging* location.
+	install -d $(STAGE_PREFIX)
+	uv venv --python=$(PY) --no-project $(STAGE_PREFIX)
+	# 2. Install the project plus all runtime deps into the venv.
+	#    --no-cache-dir keeps dpkg-genchanges from seeing huge cache files.
+	VIRTUAL_ENV=$(STAGE_PREFIX) \
+	  uv pip install \
+	    --python $(STAGE_PREFIX)/bin/python \
+	    --no-cache \
+	    .
+	# 3. Rewrite build-time paths inside the venv to the runtime prefix.
+	#    Touches shebangs in bin/, pyvenv.cfg, and any activate scripts.
+	grep -rIl --binary-files=without-match "$(CURDIR)/$(STAGE_PREFIX)" \
+	    $(STAGE_PREFIX) 2>/dev/null \
+	  | xargs -r sed -i "s|$(CURDIR)/$(STAGE_PREFIX)|$(RUNTIME_PREFIX)|g"
+	# 4. Drop the build-provided Python shim and re-link to the system
+	#    interpreter; this avoids shipping a bit-for-bit copy of python3.13
+	#    inside /opt while still producing a self-contained environment.
+	if [ -e $(STAGE_PREFIX)/bin/python ]; then \
+	    rm -f $(STAGE_PREFIX)/bin/python; \
+	    ln -sf /usr/bin/$(PY) $(STAGE_PREFIX)/bin/python; \
+	fi
+	if [ -e $(STAGE_PREFIX)/bin/python3 ]; then \
+	    rm -f $(STAGE_PREFIX)/bin/python3; \
+	    ln -sf /usr/bin/$(PY) $(STAGE_PREFIX)/bin/python3; \
+	fi
+	if [ -e $(STAGE_PREFIX)/bin/$(PY) ]; then \
+	    rm -f $(STAGE_PREFIX)/bin/$(PY); \
+	    ln -sf /usr/bin/$(PY) $(STAGE_PREFIX)/bin/$(PY); \
+	fi
+	# 5. /usr/bin wrapper symlink.
+	install -d $(STAGE_ROOT)/usr/bin
+	ln -sf $(RUNTIME_PREFIX)/bin/kokoro-sd $(STAGE_ROOT)/usr/bin/kokoro-sd
+	# 6. speech-dispatcher module config.
+	install -d $(STAGE_ROOT)/etc/speech-dispatcher/modules
+	install -m 0644 etc/speech-dispatcher/modules/kokoro-sd.conf \
+	    $(STAGE_ROOT)/etc/speech-dispatcher/modules/kokoro-sd.conf
+
+override_dh_auto_clean:
+	rm -rf debian/.uv-cache dist build *.egg-info
+	dh_auto_clean
+
+# Do NOT strip torch's compiled extensions — it can break them.
+override_dh_strip:
+override_dh_strip_nondeterminism:
+
+# Don't try to compute shlibdeps on vendored .so files inside the venv.
+override_dh_shlibdeps:
+	dh_shlibdeps -Xopt/kokoro-sd
+
+# dh_usrlocal would complain about /opt paths in some debhelper versions.
+override_dh_usrlocal:

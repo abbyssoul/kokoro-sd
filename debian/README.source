@@ -1,0 +1,90 @@
+kokoro-sd Debian packaging notes
+================================
+
+Scope
+-----
+
+The .deb produced from debian/ ships three things:
+
+  1. /opt/kokoro-sd/             — a self-contained uv-managed Python 3.13
+                                   virtualenv with kokoro-sd and every
+                                   runtime dep (kokoro, misaki, PyTorch,
+                                   numpy, huggingface-hub, sounddevice).
+  2. /usr/bin/kokoro-sd          — a symlink into the venv.
+  3. /etc/speech-dispatcher/modules/kokoro-sd.conf
+                                 — the sd_generic module configuration.
+
+The postinst registers the module with /etc/speech-dispatcher/speechd.conf
+(backing it up as .kokoro-sd.bak on first install) and prints a smoke-test
+command. prerm unregisters it on removal.
+
+Building
+--------
+
+Requirements:
+
+  * Debian Trixie or Ubuntu 25.04+ (first distros with python3.13 in main).
+  * build-essential, debhelper (>= 13), uv, python3.13, python3.13-venv.
+  * Network access at dh_auto_install time — uv pip install pulls wheels
+    from PyPI. This is not a hermetic build and will not pass DEP-8 /
+    reproducible-builds policy without further work.
+
+Build:
+
+    sudo apt install build-essential debhelper uv python3.13 python3.13-venv
+    dpkg-buildpackage -us -uc -b
+
+The resulting .deb lands in ../ and will be around **~1 GB** because
+PyTorch is bundled whole. If that's not acceptable, see "Alternative
+packaging modes" below.
+
+Known issues & caveats
+----------------------
+
+* **Python 3.13 mismatch with kokoro's metadata**: the kokoro package on
+  PyPI advertises `Requires-Python: <3.13,>=3.10`, but the code runs
+  cleanly on Python 3.13 (verified). uv is willing to install it; plain
+  pip would refuse without --ignore-requires-python. This is why the
+  rules file uses `uv pip install` rather than `dh-virtualenv`.
+
+* **Package size**: ~1 GB, dominated by torch wheels. An upstream kokoro
+  release that drops torch or offers an ONNX backend would remove this
+  problem. Until then, the .deb is large.
+
+* **Model weights are not bundled**. On first invocation kokoro-sd
+  downloads the ~330 MB Kokoro-82M weights from HuggingFace into the
+  invoking user's ~/.cache/huggingface/ directory. This means:
+    - the package works offline *after* first use,
+    - but the first invocation needs network,
+    - and each user on a multi-user system re-downloads the weights.
+  A future revision could predownload weights into
+  /var/cache/kokoro-sd/ at install time.
+
+* **Not reproducible**. uv pip install resolves against live PyPI at
+  build time, so two builds minutes apart may pick different wheels
+  (e.g., torch security release). Pin via `uv export --format
+  requirements-txt -o debian/requirements.lock` and have rules install
+  from that lockfile if reproducibility matters.
+
+* **dh_strip is disabled** because stripping PyTorch's .so files has
+  historically broken them. We also exclude /opt/kokoro-sd from
+  dh_shlibdeps to avoid dependency bloat from torch's vendored libs.
+
+* **Only amd64/arm64** are declared in debian/control; torch wheels
+  aren't reliably published for other architectures.
+
+Alternative packaging modes (future work)
+-----------------------------------------
+
+A thin package (~5 MB) is possible: ship only the .conf file and a
+/usr/bin/kokoro-sd wrapper that errors with "run: uv tool install
+kokoro-sd" if the real binary isn't in PATH. This trades convenience
+for size and is probably what most users actually want for a cold
+install. Not implemented in this scaffold — see issue tracker.
+
+Testing the built package
+-------------------------
+
+    sudo apt install ./kokoro-sd_0.1.0-1_amd64.deb
+    kokoro-sd -t "Hello from the package."
+    spd-say -o kokoro-sd "Hello from speech-dispatcher."

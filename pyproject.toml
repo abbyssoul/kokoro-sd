@@ -1,0 +1,37 @@
+[project]
+name = "kokoro-sd"
+version = "0.1.0"
+description = "A speech-dispatcher output module backed by the Kokoro open-weight TTS model, bringing natural neural voices to Orca, spd-say, and any Linux application that speaks."
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+authors = [
+    { name = "Ivan Ryabov", email = "abbyssoul@gmail.com" }
+]
+requires-python = ">=3.13"
+keywords = ["tts", "kokoro", "speech-dispatcher", "accessibility", "neural-tts"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Intended Audience :: End Users/Desktop",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Multimedia :: Sound/Audio :: Speech",
+]
+dependencies = [
+    "kokoro>=0.9.4",
+    "sounddevice>=0.5.5",
+]
+
+[project.urls]
+Homepage = "https://github.com/abbyssoul/kokoro-sd"
+Repository = "https://github.com/abbyssoul/kokoro-sd"
+Issues = "https://github.com/abbyssoul/kokoro-sd/issues"
+
+[project.scripts]
+kokoro-sd = "kokoro_sd:main"
+
+[build-system]
+requires = ["uv_build>=0.8.19,<0.9.0"]
+build-backend = "uv_build"

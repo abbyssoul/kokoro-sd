@@ -1,0 +1,28 @@
+#!/bin/sh
+set -e
+
+SPEECHD_CONF=/etc/speech-dispatcher/speechd.conf
+
+case "$1" in
+    remove|deconfigure)
+        if [ -f "$SPEECHD_CONF" ]; then
+            # Remove the line we added in postinst. Preserve any manual
+            # AddModule lines referring to kokoro-sd that the admin may
+            # have reordered — we only strip our own "# Added by kokoro-sd
+            # postinst" marker and the line immediately following.
+            sed -i '/^# Added by kokoro-sd postinst$/,+1d' "$SPEECHD_CONF" || true
+        fi
+        ;;
+
+    upgrade|failed-upgrade)
+        ;;
+
+    *)
+        echo "prerm called with unknown argument \`$1'" >&2
+        exit 1
+        ;;
+esac
+
+#DEBHELPER#
+
+exit 0
